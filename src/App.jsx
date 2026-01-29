@@ -7,7 +7,16 @@ function App() {
     if (mapRef.current) return; // Vérifier que la carte n'a pas déjà été initialisée
 
     // ==================== INITIALISATION DE LA CARTE ====================
-    var map = L.map("map").setView([7.845244, -5.611735], 7);
+    var map = L.map("map", {
+      zoomControl: false,
+    }).setView([7.845244, -5.611735], 7);
+
+    // Ajouter le contrôle de zoom à droite
+    L.control
+      .zoom({
+        position: "topright",
+      })
+      .addTo(map);
 
     // ==================== DÉFINITION DES COUCHES DE TUILES ====================
     // Couche Google Streets
@@ -131,6 +140,127 @@ function App() {
 
     // Écouter l'événement de localisation trouvée
     map.on("locationfound", onLocationFound);
+
+    // ==================== CONTRÔLE DE RECHERCHE ====================
+    const searchControl = L.Control.extend({
+      options: {
+        position: "topleft",
+      },
+      onAdd: function (map) {
+        const container = L.DomUtil.create("div", "search-control");
+        container.style.padding = "10px";
+        container.style.backgroundColor = "rgba(255, 255, 255, 0.9)";
+        container.style.borderRadius = "25px";
+        container.style.boxShadow = "0 2px 6px rgba(0,0,0,0.3)";
+        container.style.backdropFilter = "blur(10px)";
+
+        const input = L.DomUtil.create("input", "search-input", container);
+        input.type = "text";
+        input.placeholder = "Chercher un endroit...";
+        input.style.padding = "8px 15px";
+        input.style.width = "300px";
+        input.style.border = "none";
+        input.style.borderRadius = "20px";
+        input.style.fontSize = "14px";
+        input.style.outline = "none";
+        input.style.backgroundColor = "transparent";
+
+        const suggestionsList = L.DomUtil.create(
+          "ul",
+          "suggestions-list",
+          container,
+        );
+        suggestionsList.style.listStyle = "none";
+        suggestionsList.style.padding = "0";
+        suggestionsList.style.margin = "5px 0 0 0";
+        suggestionsList.style.maxHeight = "200px";
+        suggestionsList.style.overflowY = "auto";
+        suggestionsList.style.display = "none";
+        suggestionsList.style.backgroundColor = "white";
+        suggestionsList.style.borderRadius = "10px";
+
+        L.DomEvent.disableClickPropagation(container);
+
+        // Fonction pour naviguer vers un lieu
+        const goToPlace = (lat, lon, name) => {
+          map.flyTo([parseFloat(lat), parseFloat(lon)], 15, { duration: 2 });
+          if (locationMarker) {
+            map.removeLayer(locationMarker);
+          }
+          locationMarker = L.marker([parseFloat(lat), parseFloat(lon)])
+            .addTo(map)
+            .bindPopup(name)
+            .openPopup();
+          input.value = name;
+          suggestionsList.innerHTML = "";
+          suggestionsList.style.display = "none";
+        };
+
+        // Événement de saisie pour les suggestions
+        L.DomEvent.on(input, "input", function (e) {
+          const query = input.value.trim();
+          suggestionsList.innerHTML = "";
+
+          if (query.length > 2) {
+            fetch(
+              `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json&limit=5`,
+            )
+              .then((res) => res.json())
+              .then((data) => {
+                if (data.length > 0) {
+                  suggestionsList.style.display = "block";
+                  data.forEach((result) => {
+                    const li = L.DomUtil.create("li", "", suggestionsList);
+                    li.textContent = result.display_name.substring(0, 50);
+                    li.style.padding = "8px 15px";
+                    li.style.cursor = "pointer";
+                    li.style.borderBottom = "1px solid #eee";
+                    li.style.fontSize = "13px";
+
+                    L.DomEvent.on(li, "click", function () {
+                      goToPlace(result.lat, result.lon, result.display_name);
+                    });
+
+                    li.onmouseover = () => {
+                      li.style.backgroundColor = "#f0f0f0";
+                    };
+                    li.onmouseout = () => {
+                      li.style.backgroundColor = "transparent";
+                    };
+                  });
+                } else {
+                  suggestionsList.style.display = "none";
+                }
+              });
+          } else {
+            suggestionsList.style.display = "none";
+          }
+        });
+
+        // Événement Entrée
+        L.DomEvent.on(input, "keypress", function (e) {
+          if (e.keyCode === 13) {
+            const query = input.value;
+            if (query.trim()) {
+              fetch(
+                `https://nominatim.openstreetmap.org/search?q=${encodeURIComponent(query)}&format=json`,
+              )
+                .then((res) => res.json())
+                .then((data) => {
+                  if (data.length > 0) {
+                    const result = data[0];
+                    goToPlace(result.lat, result.lon, result.display_name);
+                  }
+                });
+            }
+          }
+        });
+
+        return container;
+      },
+    });
+
+    new searchControl().addTo(map);
 
     // ==================== SAUVEGARDE ET NETTOYAGE ====================
     // Sauvegarder la référence de la carte
