@@ -18,6 +18,16 @@ function App() {
       })
       .addTo(map);
 
+    // ==================== CONTRÔLE D'ÉCHELLE ====================
+    // Ajouter l'échelle en bas à gauche
+    L.control
+      .scale({
+        position: "bottomleft",
+        imperial: false, // Désactive les miles, garde seulement les mètres/km
+        metric: true,
+      })
+      .addTo(map);
+
     // ==================== DÉFINITION DES COUCHES DE TUILES ====================
     // Couche Google Streets
     const googleStreets = L.tileLayer(
@@ -93,15 +103,39 @@ function App() {
       }
 
       // Animer le zoom vers la position avec flyTo
-      map.flyTo(e.latlng, 16, {
+      map.flyTo(e.latlng, 18, {
         duration: 2,
         easeLinearity: 0.25,
       });
 
-      // Créer et ajouter le nouveau marqueur
-      locationMarker = L.marker(e.latlng)
+      // Créer un cercle montrant la zone de précision
+      L.circle(e.latlng, {
+        radius: radius,
+        color: "#3388ff",
+        fillColor: "#3388ff",
+        fillOpacity: 0.15,
+        weight: 2,
+      }).addTo(map);
+
+      // Créer et ajouter le nouveau marqueur avec une icône personnalisée
+      locationMarker = L.marker(e.latlng, {
+        icon: L.icon({
+          iconUrl:
+            "https://raw.githubusercontent.com/pointhi/leaflet-color-markers/master/img/marker-icon-2x-blue.png",
+          shadowUrl:
+            "https://cdnjs.cloudflare.com/ajax/libs/leaflet/1.9.4/images/marker-shadow.png",
+          iconSize: [25, 41],
+          iconAnchor: [12, 41],
+          popupAnchor: [1, -34],
+          shadowSize: [41, 41],
+        }),
+      })
         .addTo(map)
-        .bindPopup("Vous êtes à " + radius + " mètres de ce point")
+        .bindPopup(
+          `<strong>📍 Votre position</strong><br>` +
+            `Précision: ±${Math.round(radius)} mètres<br>` +
+            `Coordonnées: ${e.latlng.lat.toFixed(6)}, ${e.latlng.lng.toFixed(6)}`,
+        )
         .openPopup();
     }
 
